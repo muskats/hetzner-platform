@@ -5,6 +5,8 @@ metadata:
   namespace: flux-system
 spec:
   interval: 10m
+  retryInterval: 2m
+  timeout: 10m
   path: ./infrastructure
   prune: true
   sourceRef:
