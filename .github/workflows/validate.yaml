@@ -12,6 +12,7 @@ jobs:
   manifests:
     runs-on: ubuntu-latest
     env:
+      # renovate: datasource=github-releases depName=yannh/kubeconform
       KUBECONFORM_VERSION: v0.8.0
     steps:
       - uses: actions/checkout@v7
