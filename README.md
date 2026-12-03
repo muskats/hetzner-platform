@@ -173,3 +173,15 @@ enabled for this repository.
 - Flux is the day-2 reconciliation mechanism.
 - `podinfo` is the sample workload in this repository.
 - If a `HelmRelease` fails with a missing chart version, its version pin is stale.
+
+---
+
+## Releases
+
+Tag a commit on `main` with `vX.Y.Z` and push the tag. The release workflow validates the
+manifests again and publishes a GitHub release with generated notes.
+
+```bash
+git tag -a v0.2.0 -m v0.2.0
+git push origin v0.2.0
+```
