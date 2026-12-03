@@ -10,8 +10,9 @@ This repository owns cluster overlays, Flux bootstrap manifests, and application
 
 - Defines the Flux sync target for the Hetzner K3s cluster
 - Manages cluster-level Kustomizations
-- Manages application workloads through Flux
+- Manages cluster add-ons (`infrastructure`) and application workloads (`apps`) through Flux
 - Demonstrates Helm-based application delivery with `podinfo`
+- Runs [heraion](https://github.com/muskats/heraion) against Trivy Operator findings
 
 The current cluster overlay is:
 
@@ -29,7 +30,7 @@ Flux tracks:
 2. Flux is bootstrapped into the cluster.
 3. Flux syncs this repository.
 4. Flux applies the cluster overlay under `./clusters/hetzner-k3s`.
-5. The overlay reconciles the cluster and application manifests.
+5. The overlay reconciles `infrastructure` first, then `apps` (`apps` has `dependsOn: infrastructure`).
 
 This repository is the source of truth for day-2 cluster state.
 
@@ -61,10 +62,16 @@ Those belong in the separate infrastructure repository or in a secret management
 .
 ├── apps
 │   ├── kustomization.yaml
+│   ├── heraion
+│   │   ├── helmrelease.yaml
+│   │   ├── kustomization.yaml
+│   │   ├── namespace.yaml
+│   │   └── ocirepository.yaml
 │   └── podinfo
 │       ├── helmrelease.yaml
 │       ├── helmrepository.yaml
-│       └── kustomization.yaml
+│       ├── kustomization.yaml
+│       └── namespace.yaml
 ├── clusters
 │   └── hetzner-k3s
 │       ├── apps.yaml
@@ -74,28 +81,71 @@ Those belong in the separate infrastructure repository or in a secret management
 │       │   └── kustomization.yaml
 │       ├── infrastructure.yaml
 │       └── kustomization.yaml
-└── README.md
+├── infrastructure
+│   ├── kustomization.yaml
+│   └── trivy-operator
+│       ├── helmrelease.yaml
+│       ├── helmrepository.yaml
+│       ├── kustomization.yaml
+│       └── namespace.yaml
+├── scripts
+│   └── validate.sh
+└── renovate.json
 ```
+
+`gotk-components.yaml` and `gotk-sync.yaml` are empty placeholders until `flux bootstrap` writes them.
+
+---
+
+## heraion
+
+heraion runs the `trivy-remediate` playbook on a schedule. It reads the `VulnerabilityReports`
+from Trivy Operator and proposes image bumps as pull requests to the repos listed in
+`apps/heraion/helmrelease.yaml`.
+
+It starts with `mode: safe` and `dryRun: true`, so proposed PRs only show up in the Job logs.
+Set `dryRun: false` once the diffs look right.
+
+The credentials are not in git. Create the Secret before the first run:
+
+```bash
+kubectl create namespace heraion
+kubectl -n heraion create secret generic heraion \
+  --from-literal=llm-api-key=sk-... \
+  --from-literal=git-token=github_pat_...
+```
+
+The git token needs read/write access to contents and pull requests on those repos.
+
+Check a run:
+
+```bash
+kubectl -n heraion create job --from=cronjob/heraion-trivy-remediate manual-run
+kubectl -n heraion logs -f job/manual-run
+```
+
+`OCIRepository` with `chartRef` needs Flux 2.6 or newer.
 
 ---
 
 ## Validation
 
 ### Repository
-Run after changes:
+Run after changes (needs `kubeconform` and `kubectl` or `kustomize`):
 
 ```bash
-kustomize build clusters/hetzner-k3s
-kubectl apply --dry-run=client -f apps/podinfo/helmrelease.yaml
-kubectl apply --dry-run=client -f apps/podinfo/helmrepository.yaml
+./scripts/validate.sh
 ```
+
+It checks every manifest and every kustomize overlay against the Kubernetes and Flux schemas.
+The same script runs in CI on pushes and pull requests.
 
 ### Cluster
 Run against the cluster:
 
 ```bash
 flux check
-flux get sources helm -A
+flux get sources all -A
 flux get kustomizations -A
 flux get helmreleases -A
 kubectl get pods -A
@@ -104,9 +154,17 @@ kubectl get pods -A
 Pass criteria:
 
 - Flux components are healthy
-- the cluster overlay is `Ready=True`
-- the application `HelmRelease` is `Ready=True`
-- the `podinfo` workload is running
+- the `infrastructure` and `apps` Kustomizations are `Ready=True`
+- every `HelmRelease` is `Ready=True`
+- the `podinfo` and `trivy-operator` workloads are running
+
+---
+
+## Updates
+
+Chart versions are pinned. [Renovate](https://docs.renovatebot.com/) opens PRs for new chart
+versions, GitHub Actions and the kubeconform version used in CI, once the Renovate app is
+enabled for this repository.
 
 ---
 
@@ -114,4 +172,4 @@ Pass criteria:
 
 - Flux is the day-2 reconciliation mechanism.
 - `podinfo` is the sample workload in this repository.
-- If a `HelmRelease` fails with a missing chart version, the version pin in `apps/podinfo/helmrelease.yaml` is stale.
+- If a `HelmRelease` fails with a missing chart version, its version pin is stale.
