@@ -1,0 +1,43 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: heraion
+  namespace: flux-system
+spec:
+  interval: 10m
+  releaseName: heraion
+  targetNamespace: heraion
+  chartRef:
+    kind: OCIRepository
+    name: heraion
+    namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  driftDetection:
+    mode: enabled
+  # The heraion Secret (llm-api-key, git-token) is created out of band,
+  # see README.
+  values:
+    secrets:
+      existingSecret: heraion
+    llm:
+      baseURL: https://api.openai.com/v1
+      model: gpt-4.1
+    git:
+      provider: github
+    repos:
+      - muskats/heraion
+    # only version bumps, and only logged until the diffs look sane
+    mode: safe
+    dryRun: true
+    playbooks:
+      trivy-remediate:
+        enabled: true
+    mcpServers:
+      k8s:
+        enabled: true

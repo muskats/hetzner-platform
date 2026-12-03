@@ -1,0 +1,13 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: heraion
+  namespace: flux-system
+spec:
+  interval: 1h
+  url: oci://ghcr.io/muskats/charts/heraion
+  ref:
+    tag: 3.1.0
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
